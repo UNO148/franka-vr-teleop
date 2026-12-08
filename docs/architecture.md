@@ -1,20 +1,16 @@
 # Architecture and control settings
 
-[English](#data-flow) · [한국어](#한국어)
+[English](#control-flow) · [한국어](#한국어)
 
-## Data flow
+## Control flow
 
 ![Direct VR teleoperation architecture](assets/framework.svg)
 
-`capture.py` reads the right controller grip pose and buttons and sends them over UDP 5557. The input uses the OpenXR STAGE space. Its `DesktopFrame` adapter defines user forward opposite the headset's horizontal forward direction in desktop mode. This does not identify the user's physical position; the operator must face the fixed headset.
+- Capture reads STAGE-space poses; desktop mode defines user forward opposite the fixed headset's heading.
+- Mapping stores measured robot and controller poses on grip engagement and computes relative SE(3) targets. Translation signs and rotation signs are independent.
+- C++ computes damped least-squares IK at 100 Hz from measured joints (40 iterations, 6 ms budget, maximum 0.5 rad joint difference). Ruckig generates joint positions at 1 kHz.
 
-`mapping.py` records the controller and measured robot poses at grip engagement. The target position is computed as `measured anchor + scale × axis signs × basis transform × relative controller displacement`. Relative rotation-vector signs are applied before the robot basis transformation. Translation and rotation inversion are independent settings.
-
-`DirectLogic` checks the measured pose and previously issued target and limits the new target lead. `tracking_limited` means bounded tracking, not a stop. While the grip remains held, the arm may continue toward the remaining hand target even after the hand stops moving. Grip release requests deceleration.
-
-The C++ worker receives goals at a nominal 100 Hz and computes FK/Jacobians and damped least-squares IK from the model exported by the robot. IK starts from measured joints, allows up to 40 iterations within a 6 ms budget, and rejects solutions more than 0.5 rad from the seed in any joint. Even a physically reachable target may be rejected if the local solver cannot find a solution. The nominal 1 kHz callback uses a single Ruckig instance to generate joint-position commands without FK/IK, network I/O, or logging in that callback.
-
-## Direct controller settings
+## Settings
 
 | Setting | Value |
 |---|---|
@@ -30,7 +26,7 @@ The C++ worker receives goals at a nominal 100 Hz and computes FK/Jacobians and 
 | RT goal freshness | 0.05 s |
 | Consecutive input jump fault | Over 0.15 m or 1 rad |
 
-`workspace_min/max` and Cartesian velocity/gain fields remain for the shared legacy schema. With `workspace_mode=robot_model`, the Cartesian box is not used; with `direct_pose_target=true`, the old Cartesian ramp and P controller are not used.
+The direct path uses model reachability instead of the legacy Cartesian box and ramp. Limits do not guarantee collision avoidance.
 
 | Stage | Joint speed (rad/s) | Acceleration (rad/s²) | Jerk (rad/s³) |
 |---|---:|---:|---:|
@@ -38,43 +34,19 @@ The C++ worker receives goals at a nominal 100 Hz and computes FK/Jacobians and 
 | 2 | 0.6 | 1.0 | 20 |
 | 3 | 0.9 | 1.5 | 30 |
 
-These bounds do not guarantee tracking performance or collision avoidance.
-
-## Tracking recovery
-
-A controller-only dropout preserves desktop calibration if the headset remains fixed and tracked. After recovery, a valid released grip must be observed before a fresh press resumes control. Holding the grip throughout recovery does not resume motion automatically. Headset movement beyond 2 cm or 5°, or loss of head tracking, requires releasing the buttons and recalibrating for 0.5 s.
-
-## Legacy path
-
-`franka_quest/legacy/servo.py`, `franka_quest/legacy/tracking.py`, `launch/quest_servo.launch.py`, and `vr_real*.json` preserve the optional MoveIt Servo → JTC → franka_hardware path. Local Ruckig/RT changes to the upstream hardware plugin are preserved as a separate patch. Direct arm control does not use that plugin; ROS is used for the hand action.
+Controller-only dropout retains calibration if head tracking is stable. A valid released grip followed by a new press is required to resume. Headset movement beyond 2 cm/5° or head tracking loss requires 0.5 s recalibration with buttons released.
 
 ---
 
 ## 한국어
 
-## 데이터 흐름
+### 제어 흐름
 
-![Direct VR teleoperation architecture](assets/framework.svg)
+- Capture는 STAGE 좌표를 사용하며 책상 모드는 고정 HMD의 반대 수평 방향을 사용자 정면으로 설정합니다.
+- 그립을 잡는 순간 실제 로봇과 컨트롤러 자세를 저장하고 상대 SE(3) 목표를 계산합니다. 이동·회전 부호는 독립 설정입니다.
+- C++가 실제 관절값에서 100Hz 감쇠 최소제곱 IK를 계산합니다(40회, 6ms, 관절 변화 최대 0.5rad). Ruckig가 1kHz 관절 위치를 생성합니다.
 
-`capture.py`는 오른손 grip pose와 버튼 값을 읽어 UDP 5557로 전달합니다.
-STAGE 공간의 데이터를 쓰며, 같은 파일의 `DesktopFrame`은 책상 모드에서 HMD의 수평 정면 반대 방향을
-사용자 정면으로 보정합니다. 사용자 위치를 인식하는 기능이 아니므로 사용자는 HMD와 마주 보게 서야 합니다.
-
-`mapping.py`는 그립을 잡을 때 컨트롤러 자세와 실제 로봇 자세를 저장합니다.
-위치는 `실제 기준 위치 + 배율 × 축 부호 × 좌표축 변환 × 컨트롤러 상대 이동`으로 계산합니다.
-회전은 기준 컨트롤러에 대한 상대 회전 벡터에 축별 부호를 적용하고 로봇 기준으로 변환합니다.
-좌우 이동 반전과 회전 부호는 서로 독립적입니다.
-
-`mapping.py`의 `DirectLogic`은 실제 자세 피드백과 이전 전달 목표를 검사하고 새 목표의 선행 거리를 제한합니다.
-`tracking_limited`는 정지가 아닙니다. 원래 손 목표를 계속 참조하므로 그립을 유지한 채 손을 멈추면
-로봇은 남은 목표를 향해 이동할 수 있습니다. 그립을 놓으면 감속을 요청합니다.
-
-C++ worker는 100Hz로 목표를 받아 로봇이 제공한 URDF 기반 FK/Jacobian과 감쇠 최소제곱 IK를 수행합니다.
-IK는 현재 관절값에서 시작하며 최대 40회 / 6ms 예산, 해의 관절 변화 최대 0.5rad 조건을 둡니다.
-물리적으로 도달 가능하더라도 이 탐색에서 해를 찾지 못하면 정지할 수 있습니다.
-1kHz callback은 단일 Ruckig로 관절 위치 명령을 생성하며 FK/IK, 네트워크 I/O, 로그를 수행하지 않습니다.
-
-## 현재 직접 제어 설정
+### 제어 설정
 
 | 항목 | 값 |
 |---|---|
@@ -90,9 +62,7 @@ IK는 현재 관절값에서 시작하며 최대 40회 / 6ms 예산, 해의 관�
 | RT 목표 유효 시간 | 0.05초 |
 | 연속 입력 점프 정지 | 0.15m 또는 1rad 초과 |
 
-`workspace_min/max`와 Cartesian 속도·gain 필드는 이전 공통 스키마에서 남아 있습니다.
-`workspace_mode=robot_model`에서는 직육면체 목표 범위를 적용하지 않으며,
-`direct_pose_target=true`에서는 기존 Cartesian 램프/P 제어를 적용하지 않습니다.
+직접 제어는 이전 Cartesian 박스와 램프 대신 모델 기반 도달 가능성을 사용합니다. 충돌 회피는 보장하지 않습니다.
 
 | stage | 관절 속도 rad/s | 가속도 rad/s² | 저크 rad/s³ |
 |---|---:|---:|---:|
@@ -100,19 +70,4 @@ IK는 현재 관절값에서 시작하며 최대 40회 / 6ms 예산, 해의 관�
 | 2 | 0.6 | 1.0 | 20 |
 | 3 | 0.9 | 1.5 | 30 |
 
-이 값은 상한입니다. 실제 추종 성능이나 충돌 회피를 보장하지 않습니다.
-
-## 추적 복구
-
-컨트롤러만 무효화되고 HMD 추적과 고정 자세가 유지되면 책상 보정을 보존합니다.
-복구된 유효 입력에서 그립을 놓은 상태가 관측된 후 새 그립 누름으로 재개합니다.
-복구 순간부터 그립을 계속 잡고 있으면 자동 재개하지 않습니다.
-HMD가 2cm/5° 이상 움직이거나 HMD 추적을 잃으면 버튼을 놓고 0.5초 재보정이 필요합니다.
-
-## 이전 경로
-
-`franka_quest/legacy/servo.py`, `franka_quest/legacy/tracking.py`, `launch/quest_servo.launch.py`, `vr_real*.json`은
-MoveIt Servo → JTC → franka_hardware 경로를 보존합니다.
-외부 `franka_hardware`의 Ruckig 및 RT 관련 로컬 변경은 패치로 별도 보존합니다.
-직접 팔 제어는 이 하드웨어 플러그인을 사용하지 않으며 그리퍼만 ROS를 사용합니다.
-
+컨트롤러만 끊기면 HMD 추적·자세가 유지되는 동안 보정을 보존합니다. 복구 후 유효한 그립 해제 입력과 새 그립이 필요합니다. HMD 2cm/5° 초과 이동 또는 추적 손실 시 버튼을 놓고 0.5초 재보정합니다.

@@ -301,7 +301,7 @@ Franka Hand action을 위해 사용합니다. 기존 개발 PC의 버전을 기�
 
 ## 0. 준비 및 버전 확인
 
-[README의 실행 환경 표](../README.md#개발-및-실행-환경)를 먼저 확인하세요.
+[README의 실행 환경 표](../README.md#사용-버전)를 먼저 확인하세요.
 
 - PC: Ubuntu 22.04 LTS x86_64, GPU와 네트워크 인터페이스가 지원되는 환경.
 - 로봇: FR3와 Control 박스, FCI 기능 사용 권한, Franka Hand(그리퍼를 사용할 경우), 제조사 규정에 따라 준비한 작업 공간.

@@ -1,4 +1,4 @@
-# Troubleshooting and operation notes
+# Troubleshooting
 
 [English](#log-messages) · [한국어](#한국어)
 
@@ -21,21 +21,15 @@
 | `Missed FCI cycle` | RT callback exceeded its cycle; investigate network/scheduling before restart |
 | `Address already in use` | A controller or offline plant is already using the port; stop duplicates |
 
-With `valid=False`, printed zero grip/trigger values are placeholders, not proof that the operator released the buttons. Recovery requires a valid released input. Record Capture and arm logs together to distinguish tracking problems from arm-controller faults.
+`valid=False` button zeros are placeholders. Resume only after a valid released grip. Check both Capture and arm logs.
 
-## Hand response latency
-
-The initial small-range `move` comparison observed mean onset of reported width change around 1.41 s through ROS and 1.19 s via direct libfranka. In further measurements, complete TCP acknowledgment was observed within approximately 44 ms, but width change occurred about 1.2–1.3 s later. These are reported state changes, not independently filmed motor-start times. The measurements cannot distinguish an internal queue, firmware, bus, motor, or state reporting delay.
-
-Removing ROS alone did not resolve the delay. Compare identical measurements before and after an approved system update, using the [Franka compatibility matrix](https://franka.de/fr3-compatibility-matrix). Raw hardware logs and robot-exported models are excluded from distribution.
-
-## Network
-
-The development configuration used dedicated Ethernet from PC to C2 and a separate Quest network path. Specify your actual robot C2 address using `--robot-ip`. Workstation-specific NIC and routing tools are not included.
+**Hand delay:** previous small-range tests observed width-change onset of 1.41 s via ROS and 1.19 s via direct libfranka. TCP acknowledgment was observed within 44 ms; reported motion started around 1.2–1.3 s. The robot-internal cause is not confirmed. See the [FR3 compatibility matrix](https://franka.de/fr3-compatibility-matrix) before updates.
 
 ---
 
 ## 한국어
+
+### 로그
 
 | 로그 | 의미 / 대응 |
 |---|---|
@@ -54,24 +48,6 @@ The development configuration used dedicated Ethernet from PC to C2 and a separa
 | `Missed FCI cycle` | RT callback 주기 초과. 네트워크/스케줄링 확인; 자동 재시작하지 않음 |
 | `Address already in use` | 다른 제어기/가상 플랜트가 같은 포트 사용 중. 중복 실행 종료 |
 
-`valid=False`일 때 표시되는 grip/trigger 0은 실제 버튼 해제를 의미하지 않습니다.
-무효 입력을 보내면서 코드가 0으로 채운 값입니다. 추적 복구 후 유효한 해제 입력이 필요합니다.
-Capture 로그와 팔 터미널 로그를 함께 기록해야 추적 문제와 제어기 정지를 구분할 수 있습니다.
+`valid=False`의 버튼 0은 임시 값입니다. 유효한 그립 해제 후 재개하고 Capture와 팔 로그를 함께 확인하세요.
 
-## 그리퍼 지연
-
-초기 환경의 소범위 move 비교에서 ROS 경유 첫 폭 변화는 평균 약 1.41초,
-libfranka 직접 호출은 약 1.19초였습니다. 후속 계측에서 명령의 TCP 수신 확인은 약 44ms 이내,
-폭 변화는 약 1.2~1.3초 뒤에 관측됐습니다. 모터 기동을 카메라로 직접 측정한 값은 아닙니다.
-로봇 내부 큐·펌웨어·내부 버스·모터·상태 보고 중 세부 위치는 확정하지 못했습니다.
-
-ROS 제거만으로 해결된 문제가 아니며, 업데이트 전후 동일 조건의 계측이 필요합니다.
-시스템 이미지와 libfranka 호환성은 [Franka 공식 호환표](https://franka.de/fr3-compatibility-matrix)를 확인하세요.
-원본 로그와 장비에서 읽은 모델은 공개 패키지에 포함하지 않습니다.
-
-## 네트워크
-
-로봇 C2와 PC의 전용 유선 연결, Quest와 PC의 별도 통신 경로를 권장 구성으로 사용했습니다.
-실제 환경에 맞춰 `--robot-ip`를 지정합니다.
-PC별 NIC 및 라우팅 도구는 공개 소스에서 제외했습니다.
-
+**그리퍼 지연:** 과거 소범위 시험에서 첫 폭 변화는 ROS 약 1.41초, libfranka 직접 호출 약 1.19초였습니다. TCP 수신 확인은 44ms 이내, 폭 변화는 1.2~1.3초였습니다. 로봇 내부 원인은 확정되지 않았습니다. 업데이트 전 [FR3 호환표](https://franka.de/fr3-compatibility-matrix)를 확인하세요.
