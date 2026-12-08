@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="590" viewBox="0 0 1440 590" role="img" aria-labelledby="title description">
+  <title id="title">Quest 3 to Franka Research 3 teleoperation framework</title>
+  <desc id="description">Quest 3 sends controller poses via CloudXR to Isaac Capture, followed by pose mapping, C++ inverse kinematics, Ruckig trajectory generation, libfranka and the FR3. Actual pose feedback goes back to the mapper. A separate ROS 2 action branch controls the Franka Hand.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0 0 L9 4.5 L0 9 Z" fill="#304c6a"/></marker>
+    <marker id="teal-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#0b827d"/></marker>
+    <marker id="amber-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#a16a10"/></marker>
+    <style>
+      text{font-family:Inter,'Segoe UI',Arial,sans-serif;fill:#17334e}
+      .heading{font-size:32px;font-weight:700;letter-spacing:-.5px}
+      .subtitle{font-size:18px;fill:#536b82}
+      .group{font-size:13px;font-weight:700;letter-spacing:1.3px}
+      .label{font-size:21px;font-weight:700}
+      .small{font-size:14px;fill:#526c82}
+      .number text{font-size:13px;font-weight:700;fill:#fff}
+      .link{fill:none;stroke:#304c6a;stroke-width:2.7;marker-end:url(#arrow)}
+      .feedback{fill:none;stroke:#0b827d;stroke-width:2.5;stroke-dasharray:7 5;marker-end:url(#teal-arrow)}
+      .hand{fill:none;stroke:#a16a10;stroke-width:2.5;marker-end:url(#amber-arrow)}
+    </style>
+  </defs>
+  <rect x="1" y="1" width="1438" height="588" rx="22" fill="#f7fafe" stroke="#d7e2ee" stroke-width="2"/>
+  <rect x="34" y="31" width="7" height="62" rx="3.5" fill="#0b827d"/>
+  <text x="55" y="57" class="heading">VR Teleoperation Framework</text>
+  <text x="55" y="86" class="subtitle">Meta Quest 3 · Isaac Capture · Franka Research 3</text>
+  <rect x="1082" y="34" width="320" height="39" rx="19.5" fill="#e0f1ec"/>
+  <text x="1242" y="59" text-anchor="middle" font-size="15" font-weight="700" fill="#075d52">DIRECT ARM CONTROL / NO MOVEIT</text>
+
+  <!-- Actual pose/state feedback returns through the native worker. -->
+  <path d="M1323 204 V132 H519 V204" class="feedback"/>
+  <rect x="696" y="114" width="450" height="36" rx="18" fill="#e8f5f3" stroke="#a9d8d3"/>
+  <text x="921" y="137" text-anchor="middle" font-size="15" fill="#096d68" font-weight="600">Actual state → FK → UDP 5560 → pose feedback</text>
+
+  <!-- Main left-to-right arm command flow. -->
+  <g>
+    <text x="38" y="193" class="group" fill="#275e99">VR DEVICE</text>
+    <text x="239" y="193" class="group" fill="#176d6e">PYTHON HOST</text>
+    <text x="641" y="193" class="group" fill="#57529c">C++ CONTROLLER</text>
+    <text x="1244" y="193" class="group" fill="#956019">HARDWARE</text>
+    <rect x="38" y="204" width="158" height="140" rx="13" fill="#e8f1ff" stroke="#90b6e6"/>
+    <rect x="239" y="204" width="158" height="140" rx="13" fill="#e8f5f2" stroke="#8dcfc4"/>
+    <rect x="440" y="204" width="158" height="140" rx="13" fill="#e8f5f2" stroke="#8dcfc4"/>
+    <rect x="641" y="204" width="158" height="140" rx="13" fill="#efedfc" stroke="#b9b0e7"/>
+    <rect x="842" y="204" width="158" height="140" rx="13" fill="#efedfc" stroke="#b9b0e7"/>
+    <rect x="1043" y="204" width="158" height="140" rx="13" fill="#efedfc" stroke="#b9b0e7"/>
+    <rect x="1244" y="204" width="158" height="140" rx="13" fill="#fff0d9" stroke="#e4c17f"/>
+    <g fill="#38699f"><circle cx="58" cy="225" r="12"/></g>
+    <g fill="#168278"><circle cx="259" cy="225" r="12"/><circle cx="460" cy="225" r="12"/></g>
+    <g fill="#6856aa"><circle cx="661" cy="225" r="12"/><circle cx="862" cy="225" r="12"/><circle cx="1063" cy="225" r="12"/></g>
+    <circle cx="1264" cy="225" r="12" fill="#af7520"/>
+    <g class="number" text-anchor="middle"><text x="58" y="230">1</text><text x="259" y="230">2</text><text x="460" y="230">3</text><text x="661" y="230">4</text><text x="862" y="230">5</text><text x="1063" y="230">6</text><text x="1264" y="230">7</text></g>
+    <g text-anchor="middle">
+      <text x="117" y="264" class="label">Quest 3</text>
+      <text x="117" y="290" class="small">Controller pose</text><text x="117" y="310" class="small">Grip · Trigger</text>
+      <text x="318" y="257" class="label">Isaac Capture</text><text x="318" y="282" class="small">CloudXR / OpenXR</text><text x="318" y="305" class="small">Python 3.11</text>
+      <text x="519" y="257" class="label">Pose mapping</text><text x="519" y="282" class="small">Relative SE(3)</text><text x="519" y="305" class="small">Bounded target</text>
+      <text x="720" y="257" class="label">C++ IK</text><text x="720" y="282" class="small">FR3 Jacobian</text><text x="720" y="305" class="small">100 Hz worker</text>
+      <text x="921" y="257" class="label">Ruckig</text><text x="921" y="282" class="small">Joint trajectory</text><text x="921" y="305" class="small">1 kHz callback</text>
+      <text x="1122" y="257" class="label">libfranka</text><text x="1122" y="282" class="small">Joint positions</text><text x="1122" y="305" class="small">1 kHz FCI</text>
+      <text x="1323" y="257" class="label">FR3</text><text x="1323" y="282" class="small">Real robot arm</text><text x="1323" y="305" class="small">State feedback</text>
+    </g>
+    <path d="M1203 274 H1241" class="link"/>
+    <path d="M198 274 H236" class="link"/><path d="M399 274 H437" class="link"/><path d="M600 274 H638" class="link"/><path d="M801 274 H839" class="link"/><path d="M1002 274 H1040" class="link"/>
+    <g text-anchor="middle" class="small"><text x="218" y="368">Wi-Fi</text><text x="419" y="368">UDP 5557</text><text x="620" y="368">UDP 5559</text><text x="1223" y="368">Ethernet</text></g>
+  </g>
+
+  <!-- Independent, non-realtime Hand action branch. -->
+  <text x="38" y="443" class="group" fill="#956019">OPTIONAL HAND</text>
+  <path d="M318 344 V464 H595" class="hand"/>
+  <rect x="343" y="443" width="230" height="31" rx="15" fill="#fff6e5"/>
+  <text x="458" y="463" text-anchor="middle" font-size="14" fill="#956019">Trigger via bridge.py</text>
+  <rect x="598" y="418" width="302" height="91" rx="13" fill="#fff5e5" stroke="#e4c17f"/>
+  <text x="749" y="452" text-anchor="middle" class="label">ROS 2 Gripper Action</text>
+  <text x="749" y="479" text-anchor="middle" class="small">franka_gripper · open / close</text>
+  <path d="M903 464 H1105" class="hand"/>
+  <rect x="1108" y="418" width="294" height="91" rx="13" fill="#fff0d9" stroke="#e4c17f"/>
+  <text x="1255" y="452" text-anchor="middle" class="label">Franka Hand</text>
+  <text x="1255" y="479" text-anchor="middle" class="small">Separate from arm real-time loop</text>
+
+  <line x1="38" y1="541" x2="1402" y2="541" stroke="#d7e2ee"/>
+  <path d="M38 562 H79" class="link"/><text x="92" y="567" class="small">Arm command</text>
+  <path d="M270 562 H311" class="feedback"/><text x="324" y="567" class="small">Measured feedback</text>
+  <path d="M537 562 H578" class="hand"/><text x="591" y="567" class="small">Hand action</text>
+  <text x="1402" y="567" text-anchor="end" class="small">Reported rates are nominal control targets.</text>
+</svg>

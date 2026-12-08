@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.16)
+project(franka_read_state LANGUAGES CXX)
+find_package(Franka REQUIRED)
+add_executable(franka_read_state main.cpp)
+target_link_libraries(franka_read_state PRIVATE Franka::Franka)
+target_compile_features(franka_read_state PRIVATE cxx_std_17)
+
+find_package(Threads REQUIRED)
+add_executable(franka_gripper_direct gripper_direct.cpp)
+target_link_libraries(franka_gripper_direct PRIVATE Franka::Franka Threads::Threads)
+target_compile_features(franka_gripper_direct PRIVATE cxx_std_17)

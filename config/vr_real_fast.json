@@ -1,0 +1,49 @@
+{
+  "simulation_only": false,
+  "initial_position": [
+    0.45,
+    0.0,
+    0.4
+  ],
+  "initial_quaternion_xyzw": [
+    1.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "xr_to_base": [
+    [
+      0,
+      0,
+      -1
+    ],
+    [
+      -1,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      0
+    ]
+  ],
+  "translation_scale": 0.3,
+  "workspace_min": [
+    0.25,
+    -0.3,
+    0.15
+  ],
+  "workspace_max": [
+    0.65,
+    0.3,
+    0.65
+  ],
+  "max_linear_speed": 0.09,
+  "max_angular_speed": 0.45,
+  "position_gain": 9.0,
+  "rotation_gain": 9.0,
+  "timeout": 0.2,
+  "grip_threshold": 0.7,
+  "gripper_max_width": 0.08
+}

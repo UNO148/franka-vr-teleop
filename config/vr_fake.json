@@ -1,0 +1,16 @@
+{
+  "simulation_only": true,
+  "initial_position": [0.45, 0.0, 0.4],
+  "initial_quaternion_xyzw": [1.0, 0.0, 0.0, 0.0],
+  "xr_to_base": [[0, 0, -1], [-1, 0, 0], [0, 1, 0]],
+  "translation_scale": 1.0,
+  "workspace_min": [0.10, -0.5, 0.08],
+  "workspace_max": [0.75, 0.5, 0.80],
+  "max_linear_speed": 0.2,
+  "max_angular_speed": 1.0,
+  "position_gain": 10.0,
+  "rotation_gain": 10.0,
+  "timeout": 0.2,
+  "grip_threshold": 0.7,
+  "gripper_max_width": 0.08
+}

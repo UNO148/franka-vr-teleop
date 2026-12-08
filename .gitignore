@@ -1,0 +1,26 @@
+# Generated environments and artifacts
+.venv*/
+.python/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+install/
+log/
+dist/
+recordings/
+.local-notes/
+# Restore external sources using config/dependencies.repos, not git add src
+/src/
+# Local agent/account configuration
+.agents/
+.codex/
+.aws/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store

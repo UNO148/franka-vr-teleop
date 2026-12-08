@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "franka-quest-capture"
+version = "0.1.0"
+description = "Quest 3 / Isaac Capture teleoperation for Franka Research 3"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23,<3", "scipy>=1.9,<2"]
+
+[project.scripts]
+franka-quest = "franka_quest.preview:main"
+
+[tool.setuptools.packages.find]
+include = ["franka_quest*"]

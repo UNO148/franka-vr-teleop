@@ -1,0 +1,567 @@
+diff --git a/franka_hardware/CMakeLists.txt b/franka_hardware/CMakeLists.txt
+index 9302319..2f0a42b 100644
+--- a/franka_hardware/CMakeLists.txt
++++ b/franka_hardware/CMakeLists.txt
+@@ -15,6 +15,7 @@ option(CHECK_TIDY "Adds clang-tidy tests" OFF)
+ # find dependencies
+ find_package(ament_cmake REQUIRED)
+ find_package(rclcpp REQUIRED)
++find_package(ruckig REQUIRED)
+ find_package(rclcpp_action REQUIRED)
+ find_package(franka_msgs REQUIRED)
+ find_package(hardware_interface REQUIRED)
+@@ -49,6 +50,8 @@ ament_target_dependencies(
+         franka_msgs
+ )
+ 
++target_link_libraries(franka_hardware ruckig::ruckig)
++
+ pluginlib_export_plugin_description_file(hardware_interface franka_hardware.xml)
+ 
+ 
+@@ -101,6 +104,7 @@ ament_export_libraries(
+         franka_hardware
+ )
+ ament_export_dependencies(
++        ruckig
+         hardware_interface
+         pluginlib
+         rclcpp
+diff --git a/franka_hardware/include/franka_hardware/robot.hpp b/franka_hardware/include/franka_hardware/robot.hpp
+index 07559bc..c63de11 100644
+--- a/franka_hardware/include/franka_hardware/robot.hpp
++++ b/franka_hardware/include/franka_hardware/robot.hpp
+@@ -30,6 +30,7 @@
+ #include <franka/model.h>
+ #include <franka/robot.h>
+ #include <franka_hardware/model.hpp>
++#include <franka_hardware/position_trajectory.hpp>
+ 
+ #include <franka_msgs/srv/set_cartesian_stiffness.hpp>
+ #include <franka_msgs/srv/set_force_torque_collision_behavior.hpp>
+@@ -338,8 +339,19 @@ class Robot {
+   bool cartesian_pose_low_pass_filter_active_{false};
+   bool cartesian_pose_command_rate_limit_active_{false};
+ 
+-  bool joint_position_command_rate_limit_active_{false};
+-  bool joint_position_command_low_pass_filter_active_{false};
++  // Continuous position/velocity/acceleration state, retained in double precision.
++  bool position_filter_initialized_{false};
++  PositionTrajectory position_trajectory_;
++  struct PositionTrace {
++    uint64_t time_ms{}, host_ns{};
++    uint64_t read_done_ns{};
++    double success_rate{};
++    std::array<double, 7> q_d{}, dq_d{}, ddq_d{}, target{}, command{};
++  };
++  std::array<PositionTrace, 512> position_trace_{};
++  size_t position_trace_count_{0};
++  bool position_trace_enabled_{false};
++  uint64_t read_done_ns_{0};
+ 
+   double low_pass_filter_cut_off_freq{100.0};
+ 
+diff --git a/franka_hardware/package.xml b/franka_hardware/package.xml
+index 5956211..e2ec35f 100644
+--- a/franka_hardware/package.xml
++++ b/franka_hardware/package.xml
+@@ -10,6 +10,7 @@
+   <buildtool_depend>ament_cmake</buildtool_depend>
+ 
+   <depend>libfranka</depend>
++  <depend>ruckig</depend>
+   <depend>rclcpp</depend>
+   <depend>rclcpp_action</depend>
+   <depend>rclcpp_components</depend>
+diff --git a/franka_hardware/src/franka_hardware_interface.cpp b/franka_hardware/src/franka_hardware_interface.cpp
+index 147b0c8..bb3ddc0 100644
+--- a/franka_hardware/src/franka_hardware_interface.cpp
++++ b/franka_hardware/src/franka_hardware_interface.cpp
+@@ -16,6 +16,8 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <exception>
++#include <cstdlib>
++#include <fstream>
+ 
+ #include <franka/exception.h>
+ #include <franka/logging/logger.hpp>
+@@ -36,6 +38,16 @@ const std::string kArmIdName = "robot_type";
+ 
+ namespace {
+ 
++void saveControlFailure(const franka::ControlException& error) {
++  const char* path = std::getenv("FRANKA_CONTROL_LOG");
++  if (path == nullptr || error.log.empty()) {
++    return;
++  }
++  // Only runs after a control failure, never in a successful control cycle.
++  std::ofstream out(path, std::ios::app);
++  out << "# " << error.what() << '\n' << franka::logToCSV(error.log) << '\n';
++}
++
+ auto parseVersion(const std::string& version_str) {
+   std::vector<std::string> version_parts;
+   std::stringstream ss(version_str);
+@@ -207,7 +219,7 @@ void FrankaHardwareInterface::initializePositionCommands(const franka::RobotStat
+ 
+   switch (active_mode_) {
+     case ControlInterface::JointPosition:
+-      std::copy(robot_state.q.begin(), robot_state.q.end(), hw_position_commands_.begin());
++      std::copy(robot_state.q_d.begin(), robot_state.q_d.end(), hw_position_commands_.begin());
+       break;
+     case ControlInterface::CartesianPose:
+       std::copy(robot_state.O_T_EE.begin(), robot_state.O_T_EE.end(),
+@@ -241,6 +253,7 @@ hardware_interface::return_type FrankaHardwareInterface::read(const rclcpp::Time
+   } catch (const franka::ControlException& e) {
+     RCLCPP_ERROR(getLogger(), "%s", e.what());
+     robot_->stopRobot();
++    saveControlFailure(e);
+     return hardware_interface::return_type::ERROR;
+   }
+ 
+@@ -302,11 +315,22 @@ hardware_interface::return_type FrankaHardwareInterface::write(const rclcpp::Tim
+       case ControlInterface::None:
+         break;
+     }
++  } catch (const franka::ControlException& e) {
++    // ControlException derives from runtime_error: it is NOT a benign mode switch.
++    RCLCPP_ERROR(getLogger(), "FCI write failed: %s", e.what());
++    robot_->stopRobot();
++    saveControlFailure(e);
++    return hardware_interface::return_type::ERROR;
+   } catch (const std::runtime_error& e) {
+     // Transient race during mode switch — the RT write() can overlap with
+     // perform_command_mode_switch on the non-RT thread.  Warn instead of
+     // returning ERROR so the controller_manager does not cascade-deactivate
+     // all hardware and controllers.
++    if (active_mode_ != ControlInterface::None) {
++      RCLCPP_ERROR(getLogger(), "Active control write failed: %s", e.what());
++      robot_->stopRobot();
++      return hardware_interface::return_type::ERROR;
++    }
+     RCLCPP_WARN(getLogger(), "Write skipped during mode switch: %s", e.what());
+   }
+ 
+diff --git a/franka_hardware/src/robot.cpp b/franka_hardware/src/robot.cpp
+index b1eca46..1387ff4 100644
+--- a/franka_hardware/src/robot.cpp
++++ b/franka_hardware/src/robot.cpp
+@@ -13,7 +13,12 @@
+ // limitations under the License.
+ 
+ #include <cassert>
++#include <cstdlib>
++#include <string>
+ #include <mutex>
++#include <fstream>
++#include <iomanip>
++#include <chrono>
+ 
+ #include <franka/control_tools.h>
+ #include <franka/rate_limiting.h>
+@@ -33,8 +38,21 @@ Robot::Robot(std::unique_ptr<franka::Robot> robot, std::unique_ptr<Model> model)
+     : robot_(std::move(robot)), franka_hardware_model_(std::move(model)) {}
+ 
+ Robot::Robot(const std::string& robot_ip, const rclcpp::Logger& logger) {
++  if (const char* stage = std::getenv("FRANKA_TRAJECTORY_STAGE")) {
++    const std::string value(stage);
++    if (value != "1" && value != "2" && value != "3")
++      throw std::invalid_argument("FRANKA_TRAJECTORY_STAGE must be 1, 2 or 3");
++    position_trajectory_.configure(std::stoi(value));
++  }
++  position_trace_enabled_ = std::getenv("FRANKA_CONTROL_LOG") != nullptr;
+   franka::RealtimeConfig rt_config = franka::RealtimeConfig::kEnforce;
+-  if (!franka::hasRealtimeKernel()) {
++  // Local patch (franka_quest): FRANKA_REALTIME_CONFIG=ignore disables libfranka's
++  // PREEMPT_RT enforcement even when an RT kernel is booted. Unset/"auto" keeps upstream behavior.
++  const char* rt_override = std::getenv("FRANKA_REALTIME_CONFIG");
++  if (rt_override != nullptr && std::string(rt_override) == "ignore") {
++    rt_config = franka::RealtimeConfig::kIgnore;
++    RCLCPP_WARN(logger, "FRANKA_REALTIME_CONFIG=ignore: libfranka realtime enforcement disabled.");
++  } else if (!franka::hasRealtimeKernel()) {
+     rt_config = franka::RealtimeConfig::kIgnore;
+     RCLCPP_WARN(logger,
+                 "\n\n*NOTICE*\n"
+@@ -60,6 +78,8 @@ franka::RobotState Robot::readOnce() {
+   } else {
+     current_state_ = readOnceActiveControl();
+   }
++  read_done_ns_ = std::chrono::duration_cast<std::chrono::nanoseconds>(
++      std::chrono::steady_clock::now().time_since_epoch()).count();
+   return current_state_;
+ }
+ 
+@@ -72,6 +92,28 @@ void Robot::stopRobot() {
+     cartesian_pose_interface_active_ = false;
+     active_control_.reset();
+   }
++  if (position_trace_enabled_ && position_trace_count_ > 0) {
++    const char* path = std::getenv("FRANKA_CONTROL_LOG");
++    if (path != nullptr) {
++      std::ofstream out(std::string(path) + ".position.csv", std::ios::app);
++      out << std::setprecision(17) << "time_ms,host_ns,read_done_ns,success_rate";
++      for (const auto* field : {"q_d", "dq_d", "ddq_d", "target", "command"}) {
++        for (int i = 0; i < 7; ++i) { out << ',' << field << i; }
++      }
++      out << '\n';
++      const size_t first = position_trace_count_ > position_trace_.size()
++                               ? position_trace_count_ - position_trace_.size() : 0;
++      for (size_t i = first; i < position_trace_count_; ++i) {
++        const auto& row = position_trace_[i % position_trace_.size()];
++        out << row.time_ms << ',' << row.host_ns << ',' << row.read_done_ns << ',' << row.success_rate;
++        for (const auto* values : {&row.q_d, &row.dq_d, &row.ddq_d, &row.target, &row.command}) {
++          for (double value : *values) { out << ',' << value; }
++        }
++        out << '\n';
++      }
++    }
++    position_trace_count_ = 0;
++  }
+ }
+ 
+ void Robot::writeOnce(const std::vector<double>& command) {
+@@ -187,25 +229,31 @@ void Robot::writeOnceJointVelocities(const std::array<double, 7>& velocities) {
+ void Robot::writeOnceJointPositions(const std::array<double, 7>& positions) {
+   std::lock_guard<std::mutex> lock(control_mutex_);
+ 
+-  auto position_command = franka::JointPositions(positions);
+-
+-  // If you are experiencing issues with robot error. You can try activating the rate limiter.
+-  // Rate limiter is default deactivated.
+-  if (joint_position_command_low_pass_filter_active_) {
+-    for (size_t i = 0; i < 7; i++) {
+-      position_command.q.at(i) =
+-          franka::lowpassFilter(franka::kDeltaT, position_command.q.at(i), current_state_.q_d.at(i),
+-                                low_pass_filter_cut_off_freq);
+-    }
++  if (!position_filter_initialized_) {
++    position_trajectory_.reset(current_state_.q_d, current_state_.dq_d, current_state_.ddq_d);
++    position_filter_initialized_ = true;
+   }
+-  if (joint_position_command_rate_limit_active_) {
+-    position_command.q =
+-        franka::limitRate(franka::computeUpperLimitsJointVelocity(current_state_.q_d),
+-                          franka::computeLowerLimitsJointVelocity(current_state_.q_d),
+-                          franka::kMaxJointAcceleration, franka::kMaxJointJerk, position_command.q,
+-                          current_state_.q_d, current_state_.dq_d, current_state_.ddq_d);
++  // Replan from the continuous generated state on every target change. No second
++  // low-pass/rate limiter: modifying these samples would invalidate the trajectory.
++  auto position_command = franka::JointPositions(position_trajectory_.step(positions));
++  if (position_trace_enabled_) {
++    auto& row = position_trace_[position_trace_count_++ % position_trace_.size()];
++    row.time_ms = current_state_.time.toMSec();
++    row.host_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
++        std::chrono::steady_clock::now().time_since_epoch()).count();
++    row.read_done_ns = read_done_ns_;
++    row.success_rate = current_state_.control_command_success_rate;
++    row.q_d = current_state_.q_d;
++    row.dq_d = current_state_.dq_d;
++    row.ddq_d = current_state_.ddq_d;
++    row.target = positions;
++    row.command = position_command.q;
+   }
+   active_control_->writeOnce(position_command);
++  // This is a generated reference, not a receipt acknowledgement. FCI retains
++  // its discontinuity, position-dependent velocity and communication checks.
++  // A communication fault terminates control; never auto-resume this trajectory.
++
+ }
+ 
+ franka::CartesianVelocities Robot::preProcessCartesianVelocities(
+@@ -319,6 +367,7 @@ void Robot::initializeJointVelocityInterface() {
+ }
+ 
+ void Robot::initializeJointPositionInterface() {
++  position_filter_initialized_ = false;
+   try {
+     active_control_ = robot_->startJointPositionControl(
+         research_interface::robot::Move::ControllerMode::kJointImpedance);
+diff --git a/franka_hardware/test/CMakeLists.txt b/franka_hardware/test/CMakeLists.txt
+index 792aef4..f4d72a9 100644
+--- a/franka_hardware/test/CMakeLists.txt
++++ b/franka_hardware/test/CMakeLists.txt
+@@ -42,3 +42,7 @@ target_link_libraries(${PROJECT_NAME}_robot_test
+   ${PROJECT_NAME}
+   franka_hardware_mocks
+ )
++
++ament_add_gmock(position_trajectory_test position_trajectory_test.cpp)
++target_include_directories(position_trajectory_test PRIVATE ../include)
++target_link_libraries(position_trajectory_test ruckig::ruckig)
+diff --git a/franka_hardware/test/franka_hardware_interface_test.cpp b/franka_hardware/test/franka_hardware_interface_test.cpp
+index 5dcbb9a..0305b57 100644
+--- a/franka_hardware/test/franka_hardware_interface_test.cpp
++++ b/franka_hardware/test/franka_hardware_interface_test.cpp
+@@ -406,7 +406,7 @@ TEST_P(FrankaHardwareInterfaceTest, whenWriteCalled_expectOk) {
+ 
+ TEST_F(FrankaHardwareInterfaceTest, whenWriteCalledWithInifiteCommand_expectError) {
+   franka::RobotState robot_state;
+-  robot_state.q = std::array<double, 7>{std::numeric_limits<double>::infinity()};
++  robot_state.q_d = std::array<double, 7>{std::numeric_limits<double>::infinity()};
+ 
+   EXPECT_CALL(*default_mock_robot, readOnce()).WillOnce(testing::Return(robot_state));
+   EXPECT_CALL(*default_mock_robot, writeOnce(std::vector<double>{0, 0, 0, 0, 0, 0, 0})).Times(0);
+@@ -917,11 +917,13 @@ TEST_F(FrankaHardwareInterfaceTest, whenOnActivateCalled_expectRunningFlagsReset
+ TEST_F(FrankaHardwareInterfaceTest,
+        givenPositionInterfaceActiveAndUsed_whenOnActivateCalledAgain_expectWriteBlocksUntilRead) {
+   franka::RobotState robot_state;
+-  robot_state.q = std::array<double, 7>{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7};
++  robot_state.q_d = std::array<double, 7>{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7};
++  // Measured and desired states differ; initialize from the previous desired command.
++  robot_state.q = {0.11, 0.21, 0.31, 0.41, 0.51, 0.61, 0.71};
+   MockModel mock_model;
+   MockModel* model_address = &mock_model;
+ 
+-  auto expected_positions = std::vector<double>{robot_state.q.begin(), robot_state.q.end()};
++  auto expected_positions = std::vector<double>{robot_state.q_d.begin(), robot_state.q_d.end()};
+ 
+   EXPECT_CALL(*default_mock_robot, stopRobot()).Times(testing::AnyNumber());
+   EXPECT_CALL(*default_mock_robot, readOnce()).WillRepeatedly(testing::Return(robot_state));
+@@ -969,7 +971,9 @@ TEST_F(FrankaHardwareInterfaceTest,
+ TEST_F(FrankaHardwareInterfaceTest,
+        givenOnActivateCalled_whenPositionModeStarted_expectWriteBlocksUntilReadProvidesState) {
+   franka::RobotState robot_state;
+-  robot_state.q = std::array<double, 7>{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7};
++  robot_state.q_d = std::array<double, 7>{0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7};
++  // Measured and desired states differ; initialize from the previous desired command.
++  robot_state.q = {0.11, 0.21, 0.31, 0.41, 0.51, 0.61, 0.71};
+   MockModel mock_model;
+   MockModel* model_address = &mock_model;
+ 
+@@ -997,7 +1001,7 @@ TEST_F(FrankaHardwareInterfaceTest,
+ 
+   // Write immediately after mode switch without read — must NOT send stale commands
+   EXPECT_CALL(*default_mock_robot,
+-              writeOnce(std::vector<double>{robot_state.q.begin(), robot_state.q.end()}))
++              writeOnce(std::vector<double>{robot_state.q_d.begin(), robot_state.q_d.end()}))
+       .Times(0);
+   ASSERT_EQ(default_franka_hardware_interface.write(time, duration),
+             hardware_interface::return_type::OK);
+@@ -1006,7 +1010,7 @@ TEST_F(FrankaHardwareInterfaceTest,
+   // After read provides current state, write should send it
+   EXPECT_CALL(*default_mock_robot, readOnce()).WillOnce(testing::Return(robot_state));
+   EXPECT_CALL(*default_mock_robot,
+-              writeOnce(std::vector<double>{robot_state.q.begin(), robot_state.q.end()}))
++              writeOnce(std::vector<double>{robot_state.q_d.begin(), robot_state.q_d.end()}))
+       .Times(1);
+   default_franka_hardware_interface.read(time, duration);
+   ASSERT_EQ(default_franka_hardware_interface.write(time, duration),
+@@ -1090,3 +1094,24 @@ INSTANTIATE_TEST_SUITE_P(FrankaHardwareTests,
+                          ::testing::Values(k_velocity_controller,
+                                            k_effort_controller,
+                                            k_position_controller));
++
++TEST_F(FrankaHardwareInterfaceTest, controlExceptionOnWriteIsNotIgnoredAsModeSwitch) {
++  franka::RobotState state{};
++  EXPECT_CALL(*default_mock_robot, stopRobot()).Times(testing::AnyNumber());
++  EXPECT_CALL(*default_mock_robot, initializeJointPositionInterface());
++  EXPECT_CALL(*default_mock_robot, readOnce()).WillOnce(testing::Return(state));
++  std::vector<std::string> interfaces;
++  for (size_t i = 0; i < default_hardware_info.joints.size(); ++i) {
++    interfaces.push_back(k_robot_type + "_" + k_joint_name + std::to_string(i + 1) + "/" +
++                         k_position_controller);
++  }
++  default_franka_hardware_interface.prepare_command_mode_switch(interfaces, {});
++  default_franka_hardware_interface.perform_command_mode_switch(interfaces, {});
++  const auto time = rclcpp::Time(0, 0);
++  const auto period = rclcpp::Duration(0, 1000000);
++  default_franka_hardware_interface.read(time, period);
++  EXPECT_CALL(*default_mock_robot, writeOnce(testing::A<const std::vector<double>&>()))
++      .WillOnce(testing::Throw(franka::ControlException("simulated reflex")));
++  EXPECT_EQ(default_franka_hardware_interface.write(time, period),
++            hardware_interface::return_type::ERROR);
++}
+diff --git a/franka_hardware/test/franka_robot_test.cpp b/franka_hardware/test/franka_robot_test.cpp
+index 0034015..6171185 100644
+--- a/franka_hardware/test/franka_robot_test.cpp
++++ b/franka_hardware/test/franka_robot_test.cpp
+@@ -130,23 +130,29 @@ TEST_F(FrankaRobotTests,
+       expected_cartesian_pose);
+ }
+ 
+-TEST_F(
+-    FrankaRobotTests,
+-    givenJointPositionControlIsControlIsStarted_whenWriteOnceIsCalled_expectActiveControlWriteOnceCalled) {
+-  const std::vector<double> joint_positions{1, 0, 0, 0, 0, 0, 0};
+-  std::array<double, 7> joint_positions_array{};
+-  std::copy(joint_positions.begin(), joint_positions.end(), joint_positions_array.begin());
+-  const franka::JointPositions expected_joint_positions(joint_positions_array);
+-
+-  auto expectCallFunction = [this]() {
+-    EXPECT_CALL(*mock_libfranka_robot, startJointPositionControl(testing::_))
+-        .WillOnce(testing::Return(testing::ByMove((std::move(mock_active_control)))));
+-  };
+-
+-  testReadWriteOnce<void (franka_hardware::Robot::*)(), franka::JointPositions,
+-                    std::vector<double>>(&franka_hardware::Robot::initializeJointPositionInterface,
+-                                         expectCallFunction, joint_positions,
+-                                         expected_joint_positions);
++TEST_F(FrankaRobotTests, jointPositionStepIsLimitedBeforeSendingToFCI) {
++  franka::RobotState state{};
++  state.q_d = {0.0, 0.0, 0.0, -1.5, 0.0, 1.5, 0.0};
++  auto* control = mock_active_control.get();
++  EXPECT_CALL(*control, readOnce())
++      .WillOnce(testing::Return(std::make_pair(state, franka::Duration(1))));
++  EXPECT_CALL(*control, writeOnce(testing::A<const franka::JointPositions&>()))
++      .WillOnce(testing::Invoke([&](const franka::JointPositions& command) {
++        // A 0.01 rad target step must never go straight to the robot in one ms.
++        EXPECT_GT(command.q[0], state.q_d[0]);
++        EXPECT_LT(command.q[0] - state.q_d[0], 1e-6);
++        for (size_t i = 1; i < 7; ++i) {
++          EXPECT_NEAR(command.q[i], state.q_d[i], 1e-9);
++        }
++      }));
++  EXPECT_CALL(*mock_libfranka_robot, startJointPositionControl(testing::_))
++      .WillOnce(testing::Return(testing::ByMove(std::move(mock_active_control))));
++  franka_hardware::Robot robot(std::move(mock_libfranka_robot), std::move(mock_model));
++  robot.initializeJointPositionInterface();
++  robot.readOnce();
++  std::vector<double> target(state.q_d.begin(), state.q_d.end());
++  target[0] += 0.01;
++  robot.writeOnce(target);
+ }
+ 
+ TEST_F(
+@@ -219,3 +225,40 @@ TEST_F(FrankaRobotTests,
+   EXPECT_THROW(robot.writeOnce(cartesian_pose_vector), std::runtime_error);
+   EXPECT_THROW(robot.writeOnce(cartesian_pose_vector, elbow_vector), std::runtime_error);
+ }
++
++TEST_F(FrankaRobotTests, quantizedStateDoesNotDestabilizePositionHold) {
++  franka::RobotState state{};
++  state.q_d = {0.03, 0.07, 0.01, -1.6, -0.05, 1.5, 0.08};
++  const auto initial = state.q_d;
++  std::vector<double> target(initial.begin(), initial.end());
++  target[0] += 0.001;
++  auto previous = initial;
++  std::array<double, 7> velocity{}, acceleration{};
++  auto* control = mock_active_control.get();
++  EXPECT_CALL(*control, readOnce()).WillRepeatedly(testing::Invoke([&]() {
++    return std::make_pair(state, franka::Duration(1));
++  }));
++  EXPECT_CALL(*control, writeOnce(testing::A<const franka::JointPositions&>()))
++      .Times(10000).WillRepeatedly(testing::Invoke([&](const franka::JointPositions& command) {
++        for (size_t i = 0; i < 7; ++i) {
++          double v = (command.q[i] - previous[i]) / 0.001;
++          double a = (v - velocity[i]) / 0.001;
++          EXPECT_LE(std::abs(v), 0.30001);
++          EXPECT_LE(std::abs(a), 0.50001);
++          EXPECT_LE(std::abs(a - acceleration[i]) / 0.001, 1000.01);
++          EXPECT_LT(std::abs(command.q[i] - target[i]), 0.002);
++          state.q_d[i] = static_cast<float>(command.q[i]);
++          state.dq_d[i] = static_cast<float>(v);
++          state.ddq_d[i] = static_cast<float>(a);
++          velocity[i] = v;
++          acceleration[i] = a;
++        }
++        previous = command.q;
++      }));
++  EXPECT_CALL(*mock_libfranka_robot, startJointPositionControl(testing::_))
++      .WillOnce(testing::Return(testing::ByMove(std::move(mock_active_control))));
++  franka_hardware::Robot robot(std::move(mock_libfranka_robot), std::move(mock_model));
++  robot.initializeJointPositionInterface();
++  for (int i = 0; i < 10000; ++i) { robot.readOnce(); robot.writeOnce(target); }
++  for (size_t i = 0; i < 7; ++i) { EXPECT_NEAR(previous[i], target[i], 1e-6); }
++}
+diff --git a/franka_hardware/include/franka_hardware/position_trajectory.hpp b/franka_hardware/include/franka_hardware/position_trajectory.hpp
+new file mode 100644
+index 0000000..94918fd
+--- /dev/null
++++ b/franka_hardware/include/franka_hardware/position_trajectory.hpp
+@@ -0,0 +1,44 @@
++// Local FR3 teleoperation trajectory generator, evaluated at 1 kHz.
++#pragma once
++#include <array>
++#include <cmath>
++#include <stdexcept>
++#include <ruckig/ruckig.hpp>
++
++namespace franka_hardware {
++class PositionTrajectory {
++ public:
++  void configure(int stage) {
++    if (stage < 1 || stage > 3) throw std::invalid_argument("trajectory stage must be 1..3");
++    input_.max_velocity.fill(0.3 * stage);
++    input_.max_acceleration.fill(0.5 * stage);
++    input_.max_jerk.fill(10.0 * stage);
++    input_.target_velocity.fill(0.0);
++    input_.target_acceleration.fill(0.0);
++    input_.synchronization = ruckig::Synchronization::Time;
++  }
++  PositionTrajectory() { configure(1); }
++  void reset(const std::array<double, 7>& q, const std::array<double, 7>& dq,
++             const std::array<double, 7>& ddq) {
++    generator_.reset();
++    input_.current_position = q;
++    input_.current_velocity = dq;
++    input_.current_acceleration = ddq;
++  }
++  std::array<double, 7> step(const std::array<double, 7>& target) {
++    for (double q : target) {
++      if (!std::isfinite(q)) throw std::runtime_error("Non-finite joint target");
++    }
++    input_.target_position = target;
++    const auto result = generator_.update(input_, output_);
++    if (result != ruckig::Result::Working && result != ruckig::Result::Finished)
++      throw std::runtime_error("Joint trajectory generation failed");
++    output_.pass_to_input(input_);
++    return output_.new_position;
++  }
++ private:
++  ruckig::Ruckig<7> generator_{0.001};
++  ruckig::InputParameter<7> input_;
++  ruckig::OutputParameter<7> output_;
++};
++}  // namespace franka_hardware
+diff --git a/franka_hardware/test/position_trajectory_test.cpp b/franka_hardware/test/position_trajectory_test.cpp
+new file mode 100644
+index 0000000..4e5fcef
+--- /dev/null
++++ b/franka_hardware/test/position_trajectory_test.cpp
+@@ -0,0 +1,45 @@
++#include <gtest/gtest.h>
++#include <franka_hardware/position_trajectory.hpp>
++#include <limits>
++
++TEST(PositionTrajectory, ReversalsAndHoldRespectDerivativesAtEveryStage) {
++  for (int stage = 1; stage <= 3; ++stage) {
++    franka_hardware::PositionTrajectory trajectory;
++    trajectory.configure(stage);
++    std::array<double, 7> q{0, 0, 0, -1.6, 0, 1.5, 0}, v{}, a{};
++    trajectory.reset(q, v, a);
++    auto target = q;
++    for (int tick = 0; tick < 12000; ++tick) {
++      if (tick == 0) target[0] = 0.2;
++      if (tick == 400) target[0] = -0.2;
++      if (tick == 800) target[0] = 0.15;
++      // Model release: freeze the target at the currently generated position.
++      if (tick == 1100) target = q;
++      const auto next = trajectory.step(target);
++      for (size_t j = 0; j < 7; ++j) {
++        const double nv = (next[j] - q[j]) / 0.001;
++        const double na = (nv - v[j]) / 0.001;
++        EXPECT_LE(std::abs(nv), 0.3 * stage + 1e-6);
++        EXPECT_LE(std::abs(na), 0.5 * stage + 1e-5);
++        EXPECT_LE(std::abs(na - a[j]) / 0.001, 10.0 * stage + 0.01);
++        v[j] = nv;
++        a[j] = na;
++      }
++      q = next;
++    }
++    for (size_t j = 0; j < 7; ++j) EXPECT_NEAR(q[j], target[j], 1e-9);
++  }
++}
++
++TEST(PositionTrajectory, RejectsInvalidInputAndCanReset) {
++  franka_hardware::PositionTrajectory trajectory;
++  EXPECT_THROW(trajectory.configure(0), std::invalid_argument);
++  std::array<double, 7> q{}, v{};
++  trajectory.reset(q, v, v);
++  auto bad = q;
++  bad[2] = std::numeric_limits<double>::quiet_NaN();
++  EXPECT_THROW(trajectory.step(bad), std::runtime_error);
++  q[1] = 0.4;
++  trajectory.reset(q, v, v);
++  EXPECT_EQ(trajectory.step(q), q);
++}

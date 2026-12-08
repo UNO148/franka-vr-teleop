@@ -1,0 +1,60 @@
+/**:
+  controller_manager:
+    ros__parameters:
+      fr3_arm_controller:
+        type: joint_trajectory_controller/JointTrajectoryController
+      joint_state_broadcaster:
+        type: joint_state_broadcaster/JointStateBroadcaster
+      thread_priority: 98
+      update_rate: 1000
+  fr3_arm_controller:
+    ros__parameters:
+      command_interfaces:
+      - position
+      gains:
+        fr3_joint1:
+          d: 30.0
+          i: 0.0
+          i_clamp: 1.0
+          p: 600.0
+        fr3_joint2:
+          d: 30.0
+          i: 0.0
+          i_clamp: 1.0
+          p: 600.0
+        fr3_joint3:
+          d: 30.0
+          i: 0.0
+          i_clamp: 1.0
+          p: 600.0
+        fr3_joint4:
+          d: 30.0
+          i: 0.0
+          i_clamp: 1.0
+          p: 600.0
+        fr3_joint5:
+          d: 10.0
+          i: 0.0
+          i_clamp: 1.0
+          p: 250.0
+        fr3_joint6:
+          d: 10.0
+          i: 0.0
+          i_clamp: 1.0
+          p: 150.0
+        fr3_joint7:
+          d: 5.0
+          i: 0.0
+          i_clamp: 1.0
+          p: 50.0
+      joints:
+      - fr3_joint1
+      - fr3_joint2
+      - fr3_joint3
+      - fr3_joint4
+      - fr3_joint5
+      - fr3_joint6
+      - fr3_joint7
+      state_interfaces:
+      - position
+      - velocity

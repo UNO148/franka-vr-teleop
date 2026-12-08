@@ -1,0 +1,9 @@
+repositories:
+  libfranka:
+    type: git
+    url: https://github.com/frankarobotics/libfranka.git
+    version: 95b406f47c97cedfbe426c04d8fb7f83a9885e1c
+  franka_ros2:
+    type: git
+    url: https://github.com/frankarobotics/franka_ros2.git
+    version: 3b50164eabbe2d461baca007bbbbe03c024387bd

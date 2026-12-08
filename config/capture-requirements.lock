@@ -1,0 +1,15 @@
+cffi==2.1.1
+cryptography==50.0.2
+cuda-pathfinder==1.9.1
+cupy-cuda12x==14.2.0
+isaaccapture==1.8.70a1
+isaacteleop==1!1.8.70a1
+numpy==2.4.6
+packaging==26.3
+pillow==13.0.0
+pip==26.3
+pycparser==3.12
+pyyaml==6.0.4
+setuptools==84.2.1
+websockets==17.4
+wheel==0.48.0

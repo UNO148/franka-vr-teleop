@@ -1,0 +1,27 @@
+Environment prepared 2026-11-22
+Ubuntu 22.04 / ROS 2 Humble
+Capture Python 3.11.16 (project-local .python / .venv-capture)
+isaaccapture 1.8.70a1 (pre-release; exact Python dependencies in capture-requirements.lock)
+franka_ros2 humble commit 3b50164eabbe2d461baca007bbbbe03c024387bd
+libfranka 0.20.4 commit 95b406f47c97cedfbe426c04d8fb7f83a9885e1c
+moveit_servo 2.5.10 from moveit2 humble commit c283a36186a6f7a5985360e6674bf8fd0790e485
+MoveIt Servo vendored unmodified under src/moveit_servo, BSD-3-Clause headers retained.
+Source: https://github.com/moveit/moveit2/tree/c283a36186a6f7a5985360e6674bf8fd0790e485/moveit_ros/moveit_servo
+Local modifications (exported 2026-12-08): patches/franka_ros2-humble-local.patch
+  Includes Ruckig position trajectory handling, RT configuration support, and associated tests.
+  Applies to the exact franka_ros2 commit above. Optional for legacy hardware path;
+  direct_control uses its own libfranka backend, not the patched hardware plugin.
+franka_description commit 02afaae282d4a8e10d7d2f781b23b3515c303ce5
+olvx_descriptions_module commit c3444ed7742305ecda813433371ee2113abc7a44
+
+Environment version verification 2026-12-08 (read-only):
+Ubuntu 22.04.5 LTS; kernel 6.8.0-rt8-franka PREEMPT_RT (realtime=1).
+System Python 3.10.12; numpy 1.26.4; scipy 1.15.3.
+Capture Python 3.11.16; isaaccapture 1.8.70a1; isaacteleop 1!1.8.70a1.
+Capture local package list matches capture-requirements.lock; pip check passed without ROS PYTHONPATH.
+GCC 11.4.0; CMake 3.22.1; Eigen 3.4.0; TinyXML2 9.0.0; Poco 1.11.0.
+ROS Humble rclpy 3.3.22; control_msgs 4.9.0; Ruckig 0.9.2; Pinocchio 4.1.0.
+franka_gripper 2.7.1; libfranka-common d96c221a32c343384cbe2f77c61116ed58b84231.
+Initial hardware record: NVIDIA RTX, NVIDIA 580.178.04, FR3 system 5.9.1.
+Installed/current loaded NVIDIA module: 580.196.07; nvidia-smi unavailable in this session.
+See README.md and docs/setup.md for setup instructions and unverified items.
