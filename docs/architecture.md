@@ -15,8 +15,8 @@
 | Setting | Value |
 |---|---|
 | Translation scale | 1.2 |
-| Robot-base XYZ translation signs | `[1, 1, 1]` (no additional inversion) |
-| User-frame XYZ rotation-vector signs | `[1, 1, 1]` (no additional inversion) |
+| Robot-base XYZ translation signs | `[1, 1, 1]` |
+| User-frame XYZ rotation-vector signs | `[1, 1, 1]` |
 | Rotation magnitude | 1:1, bounded target lead |
 | Reachability | Model IK and 0.10 rad joint-limit margin |
 | Issued target lead | 0.06 m / 0.30 rad |
@@ -51,8 +51,8 @@ Controller-only dropout retains calibration if head tracking is stable. A valid 
 | 항목 | 값 |
 |---|---|
 | 이동 배율 | 1.2 |
-| 로봇 베이스 XYZ 이동 부호 | `[1, 1, 1]` (추가 반전 없음) |
-| 사용자 XYZ 회전 벡터 부호 | `[1, 1, 1]` (추가 반전 없음) |
+| 로봇 베이스 XYZ 이동 부호 | `[1, 1, 1]` |
+| 사용자 XYZ 회전 벡터 부호 | `[1, 1, 1]` |
 | 회전 크기 | 1:1, 목표 선행 제한 적용 |
 | 작업 범위 | 로봇 모델 IK + 관절 한계에서 0.10rad 여유 |
 | 전달 목표 선행 상한 | 0.06m / 0.30rad |
