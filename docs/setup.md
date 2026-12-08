@@ -265,18 +265,6 @@ The controller's bounds do not replace safety equipment or scene collision plann
 
 See the [Capture lock](../config/capture-requirements.lock), [version record](../config/versions.txt), and [source manifest](../config/dependencies.repos). When diagnosing issues, record kernel/priority, NVIDIA status, both Python versions and Capture/arm logs. See [troubleshooting](troubleshooting.md).
 
-## Optional legacy MoveIt path
-
-Not needed for direct control. Restore only to study the older path:
-
-```bash
-vcs import src < config/legacy-dependencies.repos
-git -C src/franka_ros2 apply --check ../../patches/franka_ros2-humble-local.patch
-git -C src/franka_ros2 apply ../../patches/franka_ros2-humble-local.patch
-```
-
-Apply the patch once to the clean pinned commit; do not reapply it to an already modified checkout. Restore `moveit_ros/moveit_servo` from the MoveIt commit noted in `config/versions.txt` into `src/moveit_servo`, together with its license, then resolve legacy dependencies and build the ROS packages separately. A fresh rebuild of that path has not been verified in this preparation.
-
 ## Management and diagnostic tools
 
 | Tool | Effect |
@@ -606,21 +594,6 @@ FCI가 활성화되고 팔/Hand 제어가 준비된 상태에서 시작합니다
 전체 의존성은 [Capture lock](../config/capture-requirements.lock), [소스 버전 기록](../config/versions.txt),
 [고정 Git 커밋](../config/dependencies.repos)을 사용합니다. 빌드·연결 문제가 있으면 `uname -r`, `ulimit -r`,
 `nvidia-smi`, 두 Python 버전 및 Capture/팔 로그를 함께 확인하세요. 자세한 로그별 대처는 [troubleshooting.md](troubleshooting.md)에 있습니다.
-
-## 이전 MoveIt 경로 복원
-
-일반 직접 제어에는 불필요합니다. 기존 기능을 연구할 때만 추가합니다.
-
-```bash
-vcs import src < config/legacy-dependencies.repos
-git -C src/franka_ros2 apply --check ../../patches/franka_ros2-humble-local.patch
-git -C src/franka_ros2 apply ../../patches/franka_ros2-humble-local.patch
-```
-
-패치는 깨끗한 고정 커밋에 한 번 적용합니다. 현재 개발 PC에는 이미 같은 수정이 있으므로 적용하지 않습니다.
-MoveIt Servo는 `config/versions.txt`에 적힌 moveit2 커밋의 `moveit_ros/moveit_servo` 하위 디렉터리를
-`src/moveit_servo`로 가져온 소스입니다. 해당 소스와 라이선스를 복원한 뒤 rosdep 및 필요한 ROS 패키지 빌드를
-별도로 수행해야 합니다. 이번 배포 준비에서는 이전 경로의 깨끗한 환경 재빌드를 검증하지 않았습니다.
 
 ## 관리·계측 도구
 
