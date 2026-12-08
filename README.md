@@ -53,7 +53,6 @@ The following versions combine the original hardware development record and the 
 | Arm bridge Python | 3.10.12, NumPy 1.26.4, SciPy 1.15.3 |
 | Capture Python | 3.11.16, NumPy 2.4.6 (separate environment) |
 | Isaac Capture / Isaac Teleop | 1.8.70a1 / 1!1.8.70a1 |
-| NVIDIA GPU / driver | NVIDIA RTX (development record), 580.178.04 (initial tests), 580.196.07 (inspected module) |
 
 Verify GPU operation with `nvidia-smi` on your workstation. Later robot system images require separate compatibility checks. MoveIt Servo 2.5.10 belongs to the optional legacy path only.
 
@@ -189,7 +188,6 @@ Quest 3 → CloudXR / Isaac Capture (Python 3.11)
 | 팔 bridge Python | 3.10.12, NumPy 1.26.4, SciPy 1.15.3 |
 | Capture Python | 3.11.16, NumPy 2.4.6 (별도 가상환경) |
 | Isaac Capture / Isaac Teleop | 1.8.70a1 / 1!1.8.70a1 |
-| NVIDIA GPU / 드라이버 | NVIDIA RTX (개발 기록), 580.178.04 (초기 시험), 580.196.07 (현재 모듈) |
 
 드라이버의 현재 동작 여부는 새 PC에서 `nvidia-smi`로 확인합니다. 로봇 시스템 버전 5.9.1 이후의 실제 호환성은 별도 검증해야 합니다.
 MoveIt Servo 2.5.10은 이전 경로에만 해당하며 최종 `direct` 실행에 필요하지 않습니다.
